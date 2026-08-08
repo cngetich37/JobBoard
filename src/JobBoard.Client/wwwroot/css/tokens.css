@@ -1,0 +1,29 @@
+:root {
+    --jb-ink: #1D2A44;
+    --jb-ink-tint: #AAB3C4;
+    --jb-paper: #F4F2EC;
+    --jb-paper-border: #D8D4C6;
+    --jb-amber: #DB9A34;
+    --jb-amber-text: #412402;
+    --jb-charcoal: #2A2822;
+    --jb-slate: #8B8F94;
+    --jb-slate-text: #6B6F74;
+    --jb-evergreen: #2E6B4F;
+    --jb-teal: #2A7A78;
+    --jb-rust: #A3503A;
+
+    --jb-font-display: 'Fraunces', serif;
+    --jb-font-body: 'IBM Plex Sans', sans-serif;
+    --jb-font-mono: 'IBM Plex Mono', monospace;
+
+    --jb-radius-card: 12px;
+    --jb-radius-control: 6px;
+}
+
+/* Dark theme variables ready for a toggle */
+[data-theme="dark"] {
+    --jb-paper: #1C1B18;
+    --jb-ink: #F2F2F0;
+    --jb-charcoal: #E6E6E1;
+    /* keep amber/evergreen/teal/rust as they are for contrast */
+}

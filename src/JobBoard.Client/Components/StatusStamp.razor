@@ -1,0 +1,66 @@
+@using JobBoard.Client.Shared.Enums
+@inherits Microsoft.AspNetCore.Components.ComponentBase
+
+@* StatusStamp: renders a small rotated stamped badge for JobStatus or ApplicationStatus *@
+<span class="jb-stamp" style="@Style" title="@DisplayLabel">
+    @DisplayLabel
+</span>
+
+@code {
+    [Parameter]
+    public JobStatus? JobStatus { get; set; }
+
+    [Parameter]
+    public ApplicationStatus? ApplicationStatus { get; set; }
+
+    private string DisplayLabel => GetLabel();
+
+    private string Style => GetStyle();
+
+    private static readonly Dictionary<string, int> rotations = new()
+    {
+        { "Draft", -4 },
+        { "PendingReview", 2 },
+        { "Published", -2 },
+        { "Closed", 3 },
+        { "Expired", -3 },
+        { "Submitted", -2 },
+        { "UnderReview", 2 },
+        { "Shortlisted", -4 },
+        { "Rejected", 3 },
+        { "Hired", -2 },
+        { "Withdrawn", 2 }
+    };
+
+    private string GetLabel()
+    {
+        if (JobStatus is not null) return JobStatus.Value.ToString().ToUpperInvariant();
+        if (ApplicationStatus is not null) return ApplicationStatus.Value.ToString().ToUpperInvariant();
+        return string.Empty;
+    }
+
+    private string GetStyle()
+    {
+        var key = JobStatus is not null ? JobStatus.Value.ToString() : ApplicationStatus?.ToString() ?? string.Empty;
+        var rot = rotations.ContainsKey(key) ? rotations[key] : 0;
+
+        // map to CSS variables
+        var colorVar = key switch
+        {
+            "Draft" or "Expired" or "Withdrawn" => "var(--jb-slate)",
+            "PendingReview" or "UnderReview" => "var(--jb-amber)",
+            "Published" => "var(--jb-evergreen)",
+            "Closed" or "Rejected" => "var(--jb-rust)",
+            "Submitted" => "var(--jb-ink)",
+            "Shortlisted" => "var(--jb-teal)",
+            "Hired" => "var(--jb-evergreen)",
+            _ => "var(--jb-slate)"
+        };
+
+        var textColor = key == "Hired" ? "white" : colorVar;
+        var background = key == "Hired" ? "var(--jb-evergreen)" : "transparent";
+        var fontWeight = key == "Hired" ? "600" : "400";
+
+        return $"display:inline-block;transform:rotate({rot}deg);border:1.5px solid {colorVar};color:{textColor};background:{background};padding:0.25rem 0.5rem;border-radius:3px;letter-spacing:1px;font-family:var(--jb-font-mono);font-size:0.75rem;text-transform:uppercase;font-weight:{fontWeight};";
+    }
+}
