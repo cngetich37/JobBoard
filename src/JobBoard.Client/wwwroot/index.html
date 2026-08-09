@@ -31,7 +31,85 @@
         <a href="." class="reload">Reload</a>
         <span class="dismiss">🗙</span>
     </div>
-    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script>
+        (function(){
+            const logNode = () => document.querySelector('.loading-progress-text');
+            const report = (msg) => {
+                console.log('[diag]', msg);
+                try { const n = logNode(); if (n) n.textContent = msg; } catch(e){}
+            };
+
+            // Global JS error handlers
+            window.addEventListener('error', function (ev) {
+                report('window.onerror: ' + (ev && ev.error ? ev.error.toString() : ev.message));
+                console.error(ev.error || ev.message || ev);
+            });
+            window.addEventListener('unhandledrejection', function (ev) {
+                report('unhandledrejection: ' + (ev && ev.reason ? ev.reason.toString() : ev));
+                console.error('unhandledrejection', ev.reason || ev);
+            });
+
+            // Check critical framework files and boot.json contents
+            (async function runChecks(){
+                try {
+                    report('Checking _framework/blazor.boot.json...');
+                    const bootResp = await fetch('_framework/blazor.boot.json', { cache: 'no-store' });
+                    report('_framework/blazor.boot.json: ' + bootResp.status);
+                    if (bootResp.ok) {
+                        const boot = await bootResp.json();
+                        report('boot assemblies: ' + (boot.assemblies ? boot.assemblies.length : 'n/a') + ', entry: ' + (boot.entryAssembly || 'n/a'));
+
+                        // Inspect first few assemblies listed to ensure they are reachable
+                        const toCheck = [];
+                        if (Array.isArray(boot.assemblies)) toCheck.push(...boot.assemblies.slice(0,8));
+                        if (boot.resources && boot.resources.runtime) {
+                            const keys = Object.keys(boot.resources.runtime).slice(0,8);
+                            toCheck.push(...keys);
+                        }
+
+                        for (const rel of toCheck) {
+                            try {
+                                const url = '_framework/' + rel;
+                                const resp = await fetch(url, { method:'HEAD', cache:'no-store' });
+                                report(url + ': ' + resp.status);
+                            } catch(e){ report('failed head ' + rel + ': ' + e); }
+                        }
+                    } else {
+                        report('boot fetch not ok, status ' + bootResp.status);
+                    }
+                } catch (e) { report('boot fetch error: ' + e); }
+
+                try {
+                    report('Checking _framework/dotnet.wasm (HEAD)...');
+                    const wasmResp = await fetch('_framework/dotnet.wasm', { method:'HEAD', cache:'no-store' });
+                    report('_framework/dotnet.wasm: ' + wasmResp.status + (wasmResp.headers ? ' content-length:' + (wasmResp.headers.get('content-length') || 'unknown') : ''));
+                } catch (e) { report('wasm fetch error: ' + e); }
+
+                try {
+                    report('Checking _framework/blazor.webassembly.js...');
+                    const blazorResp = await fetch('_framework/blazor.webassembly.js', { cache:'no-store' });
+                    report('_framework/blazor.webassembly.js: ' + blazorResp.status);
+                } catch (e) { report('blazor.webassembly.js fetch error: ' + e); }
+
+                // Watchdog: if Blazor doesn't set window.Blazor after timeout, report
+                const start = Date.now();
+                const timeoutMs = 15000;
+                const pollInterval = 500;
+                (function poll(){
+                    if (window.Blazor) {
+                        report('window.Blazor present after ' + (Date.now()-start) + 'ms');
+                        return;
+                    }
+                    if (Date.now() - start > timeoutMs) {
+                        report('Watchdog: Blazor did not initialize within ' + timeoutMs + 'ms');
+                        return;
+                    }
+                    setTimeout(poll, pollInterval);
+                })();
+            })();
+        })();
+    </script>
+    <script src="_framework/blazor.webassembly.js"></script>
 </body>
 
 </html>

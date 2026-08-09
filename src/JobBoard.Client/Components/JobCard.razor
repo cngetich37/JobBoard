@@ -1,0 +1,41 @@
+@using JobBoard.Client.Models
+@using JobBoard.Client.Shared.Enums
+@inject NavigationManager Navigation
+
+<div class="card p-3 mb-3">
+    <div class="d-flex justify-content-between">
+        <div class="ref mono">REQ-@Job.Id.ToString().Substring(0,8).ToUpper()</div>
+        <StatusStamp JobStatus="@(Job.Status)" />
+    </div>
+
+    <h3 class="job-title mt-2">@Job.Title</h3>
+    <div class="text-muted">@Job.Company • @Job.LocationCity</div>
+
+    <div class="d-flex justify-content-between align-items-center mt-3">
+        <div class="salary mono">@DisplaySalary()</div>
+        <div>
+            <button class="btn btn-outline-secondary me-2" @onclick="() => OnView.InvokeAsync(Job.Id)">View</button>
+            <button class="btn btn-primary" @onclick="() => OnApply.InvokeAsync(Job.Id)">Apply</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public JobDto Job { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<Guid> OnView { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnApply { get; set; }
+
+    private string DisplaySalary()
+    {
+        if (Job.SalaryMin.HasValue || Job.SalaryMax.HasValue)
+        {
+            return $"{Job.SalaryMin?.ToString("C0")}" + (Job.SalaryMax.HasValue ? $" - {Job.SalaryMax?.ToString("C0")}" : string.Empty);
+        }
+        return "Competitive";
+    }
+}

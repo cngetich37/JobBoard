@@ -1,0 +1,136 @@
+@layout MainLayout
+@page "/applications"
+@using JobBoard.Client.Services.Api
+@using JobBoard.Client.Services.Auth
+@using JobBoard.Client.Shared.Dtos.Applications
+@using JobBoard.Client.Shared.Dtos.Common
+@attribute [Authorize]
+@inject IApplicationApiClient ApplicationApiClient
+@inject NavigationManager NavigationManager
+
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-12">
+            <h2>My Applications</h2>
+
+            @if (isLoading)
+            {
+                <div class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else if (applications == null || !applications.Items.Any())
+            {
+                <div class="alert alert-info">
+                    You haven't applied to any jobs yet. <a href="/jobs/search">Browse jobs</a>
+                </div>
+            }
+            else
+            {
+                <div class="mb-3">
+                    <p class="text-muted">You have @applications.TotalCount application(s)</p>
+                </div>
+
+                @foreach (var app in applications.Items)
+                {
+                    <div class="card mb-3">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h5 class="card-title">@app.JobTitle</h5>
+                                    <p class="text-muted">@app.CompanyName</p>
+                                    <p class="text-muted"><small>Applied on @app.AppliedAt.ToString("MMMM dd, yyyy")</small></p>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge @GetStatusBadgeClass(app.Status)">@app.Status</span>
+                                </div>
+                            </div>
+                            <div class="mt-3">
+                                <button class="btn btn-outline-primary btn-sm" @onclick="@(() => ViewJobDetail(app.JobPostId))">View Job</button>
+                                @if (app.Status == JobBoard.Client.Shared.Enums.ApplicationStatus.Submitted || app.Status == JobBoard.Client.Shared.Enums.ApplicationStatus.UnderReview)
+                                {
+                                    <button class="btn btn-outline-danger btn-sm" @onclick="@(() => WithdrawApplication(app.Id))">Withdraw</button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <!-- Pagination -->
+                @if (applications.TotalPages > 1)
+                {
+                    <nav aria-label="Page navigation">
+                        <ul class="pagination">
+                            <li class="page-item @(applications.HasPreviousPage ? "" : "disabled")">
+                                <button class="page-link" @onclick="@(async () => { currentPage = Math.Max(1, currentPage - 1); await LoadApplications(); })" disabled="@(!applications.HasPreviousPage)">Previous</button>
+                            </li>
+                            @for (int i = 1; i <= applications.TotalPages; i++)
+                            {
+                                int pageNum = i;
+                                <li class="page-item @(currentPage == pageNum ? "active" : "")">
+                                    <button class="page-link" @onclick="@(async () => { currentPage = pageNum; await LoadApplications(); })">@pageNum</button>
+                                </li>
+                            }
+                            <li class="page-item @(applications.HasNextPage ? "" : "disabled")">
+                                <button class="page-link" @onclick="@(async () => { currentPage++; await LoadApplications(); })" disabled="@(!applications.HasNextPage)">Next</button>
+                            </li>
+                        </ul>
+                    </nav>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private PaginatedList<MyApplicationDto>? applications;
+    private bool isLoading = true;
+    private int currentPage = 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadApplications();
+    }
+
+    private async Task LoadApplications()
+    {
+        isLoading = true;
+        try
+        {
+            applications = await ApplicationApiClient.GetMyApplicationsAsync(pageNumber: currentPage, pageSize: 10);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ViewJobDetail(Guid jobId)
+    {
+        NavigationManager.NavigateTo($"/jobs/{jobId}");
+    }
+
+    private async Task WithdrawApplication(Guid applicationId)
+    {
+        if (await ApplicationApiClient.WithdrawApplicationAsync(applicationId))
+        {
+            await LoadApplications();
+        }
+    }
+
+    private string GetStatusBadgeClass(JobBoard.Client.Shared.Enums.ApplicationStatus status)
+    {
+        return status switch
+        {
+            JobBoard.Client.Shared.Enums.ApplicationStatus.Submitted => "bg-info",
+            JobBoard.Client.Shared.Enums.ApplicationStatus.UnderReview => "bg-warning text-dark",
+            JobBoard.Client.Shared.Enums.ApplicationStatus.Shortlisted => "bg-success",
+            JobBoard.Client.Shared.Enums.ApplicationStatus.Hired => "bg-success",
+            JobBoard.Client.Shared.Enums.ApplicationStatus.Rejected => "bg-danger",
+            JobBoard.Client.Shared.Enums.ApplicationStatus.Withdrawn => "bg-secondary",
+            _ => "bg-secondary"
+        };
+    }
+}

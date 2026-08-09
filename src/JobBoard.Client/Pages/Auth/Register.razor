@@ -1,0 +1,132 @@
+@layout MainLayout
+@page "/auth/register"
+@using JobBoard.Client.Services.Auth
+@using JobBoard.Client.Shared.Enums
+@inject IAuthService AuthService
+@inject NavigationManager NavigationManager
+
+<div class="auth-container">
+    <div class="auth-card">
+        <h2 class="mb-4">Create Account</h2>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                @errorMessage
+                <button type="button" class="btn-close" @onclick="@(() => errorMessage = string.Empty)"></button>
+            </div>
+        }
+
+        <EditForm Model="@registerRequest" OnValidSubmit="@HandleRegister">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="email" class="form-label">Email Address</label>
+                <InputText id="email" class="form-control" @bind-Value="registerRequest.Email" placeholder="Enter your email" />
+                <ValidationMessage For="@(() => registerRequest.Email)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="firstName" class="form-label">First Name</label>
+                <InputText id="firstName" class="form-control" @bind-Value="registerRequest.FirstName" placeholder="Enter your first name" />
+                <ValidationMessage For="@(() => registerRequest.FirstName)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="lastName" class="form-label">Last Name</label>
+                <InputText id="lastName" class="form-control" @bind-Value="registerRequest.LastName" placeholder="Enter your last name" />
+                <ValidationMessage For="@(() => registerRequest.LastName)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="role" class="form-label">I am a...</label>
+                <InputSelect id="role" class="form-select" @bind-Value="roleString">
+                    <option value="">-- Select Account Type --</option>
+                    <option value="JobSeeker">Job Seeker</option>
+                    <option value="Employer">Employer</option>
+                </InputSelect>
+                <ValidationMessage For="@(() => registerRequest.Role)" />
+            </div>
+
+            <div class="mb-3">
+                <label for="password" class="form-label">Password</label>
+                <InputText id="password" class="form-control" type="password" @bind-Value="registerRequest.Password" placeholder="Enter a password" />
+                <ValidationMessage For="@(() => registerRequest.Password)" />
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100" disabled="@(isLoading || string.IsNullOrEmpty(roleString))">
+                @if (isLoading)
+                {
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                    <span>Creating Account...</span>
+                }
+                else
+                {
+                    <span>Create Account</span>
+                }
+            </button>
+        </EditForm>
+
+        <div class="text-center mt-3">
+            <p>Already have an account? <a href="/auth/login">Sign in here</a></p>
+        </div>
+    </div>
+</div>
+
+@code {
+    private RegisterRequest registerRequest = new();
+    private string roleString = string.Empty;
+    private string errorMessage = string.Empty;
+    private bool isLoading = false;
+
+    private async Task HandleRegister()
+    {
+        isLoading = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            if (string.IsNullOrEmpty(roleString))
+            {
+                errorMessage = "Please select an account type.";
+                isLoading = false;
+                return;
+            }
+
+            registerRequest.Role = Enum.Parse<UserRole>(roleString);
+            var success = await AuthService.RegisterAsync(
+                registerRequest.Email,
+                registerRequest.Password,
+                registerRequest.FirstName,
+                registerRequest.LastName,
+                roleString
+            );
+
+            if (success)
+            {
+                NavigationManager.NavigateTo("/");
+            }
+            else
+            {
+                errorMessage = "Registration failed. Please check your information and try again.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "An error occurred during registration. Please try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    public class RegisterRequest
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+        public string FirstName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+        public UserRole Role { get; set; }
+    }
+}

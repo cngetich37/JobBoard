@@ -1,0 +1,236 @@
+@layout MainLayout
+@page "/jobs/search"
+@using JobBoard.Client.Services.Api
+@using JobBoard.Client.Shared.Dtos.Jobs
+@using JobBoard.Client.Shared.Dtos.Common
+@using JobBoard.Client.Shared.Enums
+@inject IJobApiClient JobApiClient
+@inject ICategoryApiClient CategoryApiClient
+@inject NavigationManager NavigationManager
+
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Filters</h5>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label">Keyword</label>
+                        <input type="text" class="form-control" @bind="searchKeyword" @bind:event="oninput" placeholder="Job title, skills..." />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Category</label>
+                        <select class="form-select" @bind="selectedCategoryId">
+                            <option value="">All Categories</option>
+                            @if (categories != null)
+                            {
+                                @foreach (var cat in categories)
+                                {
+                                    <option value="@cat.Id">@cat.Name</option>
+                                }
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Location</label>
+                        <input type="text" class="form-control" @bind="searchCity" placeholder="City or region..." />
+                    </div>
+
+                    <div class="mb-3 form-check">
+                        <input type="checkbox" class="form-check-input" id="remote" @bind="isRemote" />
+                        <label class="form-check-label" for="remote">
+                            Remote Only
+                        </label>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Employment Type</label>
+                        <select class="form-select" @bind="selectedEmploymentType">
+                            <option value="">All Types</option>
+                            <option value="FullTime">Full Time</option>
+                            <option value="PartTime">Part Time</option>
+                            <option value="Contract">Contract</option>
+                            <option value="Internship">Internship</option>
+                            <option value="Temporary">Temporary</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Salary Min</label>
+                        <input type="number" class="form-control" @bind="salaryMin" placeholder="$0" />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Salary Max</label>
+                        <input type="number" class="form-control" @bind="salaryMax" placeholder="$500k" />
+                    </div>
+
+                    <button class="btn btn-primary w-100" @onclick="SearchJobs">Search</button>
+                    <button class="btn btn-secondary w-100 mt-2" @onclick="ClearFilters">Clear</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-9">
+            @if (isLoading)
+            {
+                <div class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else if (jobs == null || !jobs.Items.Any())
+            {
+                <div class="alert alert-info">
+                    No jobs found matching your criteria.
+                </div>
+            }
+            else
+            {
+                <div class="mb-3">
+                    <p class="text-muted">Found @jobs.TotalCount job(s)</p>
+                </div>
+
+                @foreach (var job in jobs.Items)
+                {
+                    <div class="card mb-3 job-card">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h5 class="card-title">@job.Title</h5>
+                                    <p class="text-muted mb-2">@job.CompanyName</p>
+                                    <div class="job-meta">
+                                        <span class="badge bg-light text-dark">@job.Category</span>
+                                        @if (!string.IsNullOrEmpty(job.LocationCity))
+                                        {
+                                            <span class="badge bg-light text-dark">@job.LocationCity</span>
+                                        }
+                                        @if (job.IsRemote)
+                                        {
+                                            <span class="badge bg-light text-dark">Remote</span>
+                                        }
+                                        <span class="badge bg-light text-dark">@job.EmploymentType</span>
+                                    </div>
+                                </div>
+                                <div class="text-end">
+                                    @if (job.SalaryMin.HasValue || job.SalaryMax.HasValue)
+                                    {
+                                        <p class="fw-bold">
+                                            @if (job.SalaryMin.HasValue && job.SalaryMax.HasValue)
+                                            {
+                                                @($"{job.SalaryCurrency} {job.SalaryMin:N0} - {job.SalaryMax:N0}")
+                                            }
+                                            else if (job.SalaryMin.HasValue)
+                                            {
+                                                @($"From {job.SalaryCurrency} {job.SalaryMin:N0}")
+                                            }
+                                            else
+                                            {
+                                                @($"Up to {job.SalaryCurrency} {job.SalaryMax:N0}")
+                                            }
+                                        </p>
+                                    }
+                                    <button class="btn btn-primary btn-sm" @onclick="@(() => ViewJob(job.Id))">View Details</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <!-- Pagination -->
+                @if (jobs.TotalPages > 1)
+                {
+                    <nav aria-label="Page navigation">
+                        <ul class="pagination">
+                            <li class="page-item @(jobs.HasPreviousPage ? "" : "disabled")">
+                                <button class="page-link" @onclick="@(async () => { currentPage = Math.Max(1, currentPage - 1); await SearchJobs(); })" disabled="@(!jobs.HasPreviousPage)">Previous</button>
+                            </li>
+                            @for (int i = 1; i <= jobs.TotalPages; i++)
+                            {
+                                int pageNum = i;
+                                <li class="page-item @(currentPage == pageNum ? "active" : "")">
+                                    <button class="page-link" @onclick="@(async () => { currentPage = pageNum; await SearchJobs(); })">@pageNum</button>
+                                </li>
+                            }
+                            <li class="page-item @(jobs.HasNextPage ? "" : "disabled")">
+                                <button class="page-link" @onclick="@(async () => { currentPage++; await SearchJobs(); })" disabled="@(!jobs.HasNextPage)">Next</button>
+                            </li>
+                        </ul>
+                    </nav>
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private PaginatedList<JobPostSummaryDto>? jobs;
+    private List<JobBoard.Client.Shared.Dtos.Categories.CategoryDto>? categories;
+    private string searchKeyword = string.Empty;
+    private string searchCity = string.Empty;
+    private string selectedCategoryId = string.Empty;
+    private string selectedEmploymentType = string.Empty;
+    private bool isRemote = false;
+    private decimal? salaryMin;
+    private decimal? salaryMax;
+    private int currentPage = 1;
+    private bool isLoading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategories();
+        await SearchJobs();
+    }
+
+    private async Task LoadCategories()
+    {
+        categories = await CategoryApiClient.GetCategoriesAsync();
+    }
+
+    private async Task SearchJobs()
+    {
+        isLoading = true;
+        try
+        {
+            var categoryId = string.IsNullOrEmpty(selectedCategoryId) ? (Guid?)null : Guid.Parse(selectedCategoryId);
+            jobs = await JobApiClient.SearchJobsAsync(
+                keyword: searchKeyword,
+                categoryId: categoryId,
+                city: searchCity,
+                isRemote: isRemote ? true : null,
+                employmentType: selectedEmploymentType,
+                salaryMin: salaryMin,
+                salaryMax: salaryMax,
+                pageNumber: currentPage,
+                pageSize: 10
+            );
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ViewJob(Guid jobId)
+    {
+        NavigationManager.NavigateTo($"/jobs/{jobId}");
+    }
+
+    private void ClearFilters()
+    {
+        searchKeyword = string.Empty;
+        searchCity = string.Empty;
+        selectedCategoryId = string.Empty;
+        selectedEmploymentType = string.Empty;
+        isRemote = false;
+        salaryMin = null;
+        salaryMax = null;
+        currentPage = 1;
+        StateHasChanged();
+    }
+}

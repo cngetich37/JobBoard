@@ -1,21 +1,123 @@
-﻿@page "/"
+@page "/"
+@using JobBoard.Client.Services.Api
+@using JobBoard.Client.Shared.Dtos.Jobs
+@using JobBoard.Client.Services.Auth
+@inject IJobApiClient JobApiClient
+@inject NavigationManager NavigationManager
+@inject IAuthService AuthService
+@inject IJSRuntime JS
 
-<PageTitle>Home</PageTitle>
-
-<h1 class="job-title">Featured Job</h1>
-
-<div class="card p-3 mb-3">
-    <div class="d-flex justify-content-between">
-        <div class="ref mono">REQ-00123</div>
-        <StatusStamp JobStatus="JobStatus.Published" />
-    </div>
-
-    <h2 class="job-title mt-2">Senior Backend Engineer</h2>
-
-    <div class="text-muted">Contoso Ltd • Remote • Full-time</div>
-
-    <div class="d-flex justify-content-between align-items-center mt-3">
-        <div class="salary mono">$110,000 - $140,000</div>
-        <button class="btn btn-primary">Apply now</button>
+<div class="container-fluid py-5">
+    <div class="row align-items-center">
+        <div class="col-lg-8">
+            <h1 class="display-4 fw-bold mb-4">Find Your Dream Job</h1>
+            <p class="lead mb-4">Discover thousands of job opportunities with all the information you need.</p>
+            <form @onsubmit="SearchJobs" class="d-flex gap-2">
+                <input type="text" class="form-control form-control-lg" @bind="searchKeyword" placeholder="Job title, skills..." />
+                <button type="submit" class="btn btn-primary btn-lg">Search</button>
+            </form>
+        </div>
     </div>
 </div>
+
+<div class="container my-5">
+    <h2 class="mb-4">Featured Jobs</h2>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (featuredJobs == null || !featuredJobs.Any())
+    {
+        <div class="alert alert-info">No featured jobs available at the moment.</div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var job in featuredJobs.Take(6))
+            {
+                <div class="col-md-4 mb-4">
+                    <div class="card h-100 job-card">
+                        <div class="card-body">
+                            <h5 class="card-title">@job.Title</h5>
+                            <p class="text-muted card-text">@job.CompanyName</p>
+                            <p class="card-text small">
+                                <span class="badge bg-light text-dark">@job.Category</span>
+                                @if (job.IsRemote)
+                                {
+                                    <span class="badge bg-light text-dark">Remote</span>
+                                }
+                            </p>
+                            @if (job.SalaryMin.HasValue || job.SalaryMax.HasValue)
+                            {
+                                <p class="fw-bold text-primary mb-0">
+                                    @if (job.SalaryMin.HasValue && job.SalaryMax.HasValue)
+                                    {
+                                        @($"{job.SalaryCurrency} {job.SalaryMin:N0} - {job.SalaryMax:N0}")
+                                    }
+                                </p>
+                            }
+                        </div>
+                        <div class="card-footer bg-white">
+                            <button class="btn btn-sm btn-primary w-100" @onclick="@(() => NavigationManager.NavigateTo($"/jobs/{job.Id}"))">
+                                View Details
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="text-center mt-5">
+        <a href="/jobs/search" class="btn btn-lg btn-outline-primary">Browse All Jobs</a>
+    </div>
+</div>
+
+@code {
+    private List<JobPostSummaryDto>? featuredJobs;
+    private string searchKeyword = string.Empty;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadFeaturedJobs();
+    }
+
+    private async Task LoadFeaturedJobs()
+    {
+        isLoading = true;
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            var result = await JobApiClient.SearchJobsAsync(pageSize: 6, cancellationToken: cts.Token);
+            featuredJobs = result?.Items;
+        }
+        catch (OperationCanceledException)
+        {
+            await JS.InvokeVoidAsync("console.error", "LoadFeaturedJobs timed out.");
+            featuredJobs = new List<JobPostSummaryDto>();
+        }
+        catch (Exception ex)
+        {
+            await JS.InvokeVoidAsync("console.error", ex.ToString());
+            featuredJobs = new List<JobPostSummaryDto>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void SearchJobs()
+    {
+        if (!string.IsNullOrEmpty(searchKeyword))
+        {
+            NavigationManager.NavigateTo($"/jobs/search");
+        }
+    }
+}

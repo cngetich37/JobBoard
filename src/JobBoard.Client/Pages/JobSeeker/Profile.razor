@@ -1,0 +1,388 @@
+@layout MainLayout
+@page "/profile/jobseeker"
+@using JobBoard.Client.Services.Api
+@using JobBoard.Client.Services.Auth
+@using JobBoard.Client.Shared.Dtos.Profiles
+@attribute [Authorize]
+@inject IProfileApiClient ProfileApiClient
+@inject IAuthService AuthService
+@inject NavigationManager NavigationManager
+
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-md-8">
+            <h2>My Profile</h2>
+
+            @if (isLoading)
+            {
+                <div class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else if (string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="card mb-4">
+                    <div class="card-header">
+                        <h5 class="mb-0">Professional Information</h5>
+                    </div>
+                    <div class="card-body">
+                        <EditForm Model="@profileRequest" OnValidSubmit="@SaveProfile">
+                            <DataAnnotationsValidator />
+
+                            <div class="mb-3">
+                                <label class="form-label">Headline</label>
+                                <InputText class="form-control" @bind-Value="profileRequest.Headline" placeholder="e.g., Senior Software Engineer" />
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Bio</label>
+                                <InputTextArea class="form-control" @bind-Value="profileRequest.Bio" rows="4" placeholder="Tell employers about yourself..." />
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">City</label>
+                                    <InputText class="form-control" @bind-Value="profileRequest.LocationCity" placeholder="Your city" />
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Country</label>
+                                    <InputText class="form-control" @bind-Value="profileRequest.LocationCountry" placeholder="Your country" />
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label class="form-label">Years of Experience</label>
+                                <InputNumber class="form-control" @bind-Value="profileRequest.YearsOfExperience" />
+                            </div>
+
+                            <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                                @if (isSaving)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                    <span>Saving...</span>
+                                }
+                                else
+                                {
+                                    <span>Save Profile</span>
+                                }
+                            </button>
+                        </EditForm>
+
+                        @if (!string.IsNullOrEmpty(successMessage))
+                        {
+                            <div class="alert alert-success mt-3">
+                                @successMessage
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0">Resumes</h5>
+                    </div>
+                    <div class="card-body">
+                        @if (profile?.Resumes == null || !profile.Resumes.Any())
+                        {
+                            <p class="text-muted">You haven't uploaded any resumes yet.</p>
+                        }
+                        else
+                        {
+                            <ul class="list-group">
+                                @foreach (var resume in profile.Resumes)
+                                {
+                                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <strong>@resume.FileName</strong>
+                                            @if (resume.IsPrimary)
+                                            {
+                                                <span class="badge bg-primary">Primary</span>
+                                            }
+                                            <br />
+                                            <small class="text-muted">Uploaded @resume.CreatedAt.ToString("MMMM dd, yyyy")</small>
+                                        </div>
+                                        <div>
+                                            <a href="@resume.FileUrl" target="_blank" class="btn btn-sm btn-outline-primary">Download</a>
+                                            <button class="btn btn-sm btn-outline-danger" @onclick="@(() => DeleteResume(resume.Id))">Delete</button>
+                                        </div>
+                                    </li>
+                                }
+                            </ul>
+                        }
+
+                        <div class="mt-4">
+                            <label class="form-label">Upload Resume</label>
+                            <div class="input-group">
+                                <InputFile class="form-control" OnChange="OnResumeSelected" accept=".pdf,.doc,.docx" />
+                                <button class="btn btn-outline-secondary" type="button" @onclick="UploadResume" disabled="@isUploading">
+                                    @if (isUploading)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                        <span>Uploading...</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Upload</span>
+                                    }
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="alert alert-danger">
+                    @errorMessage
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private JobSeekerProfileDto? profile;
+    private UpdateJobSeekerProfileRequest profileRequest = new();
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private bool isUploading = false;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+    private IBrowserFile? selectedResumeFile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProfile();
+    }
+
+    private async Task LoadProfile()
+    {
+        isLoading = true;
+        try
+        {
+            profile = await ProfileApiClient.GetJobSeekerProfileAsync();
+            if (profile != null)
+            {
+                profileRequest = new UpdateJobSeekerProfileRequest
+                {
+                    Headline = profile.Headline,
+                    Bio = profile.Bio,
+                    LocationCity = profile.LocationCity,
+                    LocationCountry = profile.LocationCountry,
+                    YearsOfExperience = profile.YearsOfExperience
+                };
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "Failed to load profile.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        isSaving = true;
+        successMessage = string.Empty;
+
+        try
+        {
+            var success = await ProfileApiClient.UpdateJobSeekerProfileAsync(profileRequest);
+            if (success)
+            {
+                successMessage = "Profile updated successfully!";
+                await LoadProfile();
+            }
+            else
+            {
+                errorMessage = "Failed to update profile.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "An error occurred while updating your profile.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void OnResumeSelected(InputFileChangeEventArgs e)
+    {
+        selectedResumeFile = e.File;
+    }
+
+    private async Task UploadResume()
+    {
+        if (selectedResumeFile == null)
+            return;
+
+        isUploading = true;
+        try
+        {
+            using var content = new MultipartFormDataContent();
+            var stream = selectedResumeFile.OpenReadStream(5242880); // 5MB
+            var fileContent = new StreamContent(stream);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(selectedResumeFile.ContentType);
+            content.Add(fileContent, "file", selectedResumeFile.Name);
+
+            var result = await ProfileApiClient.UploadResumeAsync(content);
+            if (result != null)
+            {
+                successMessage = "Resume uploaded successfully!";
+                await LoadProfile();
+                selectedResumeFile = null;
+            }
+            else
+            {
+                errorMessage = "Failed to upload resume.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "An error occurred while uploading your resume.";
+        }
+        finally
+        {
+            isUploading = false;
+        }
+    }
+
+    private async Task DeleteResume(Guid resumeId)
+    {
+        if (await ProfileApiClient.DeleteResumeAsync(resumeId))
+        {
+            successMessage = "Resume deleted successfully!";
+            await LoadProfile();
+        }
+    }
+}
+
+
+    private UpdateJobSeekerProfileRequest profileRequest = new();
+    private bool isLoading = true;
+    private bool isSaving = false;
+    private bool isUploading = false;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+    private InputFile? resumeInput;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProfile();
+    }
+
+    private async Task LoadProfile()
+    {
+        isLoading = true;
+        try
+        {
+            profile = await ProfileApiClient.GetJobSeekerProfileAsync();
+            if (profile != null)
+            {
+                profileRequest = new UpdateJobSeekerProfileRequest
+                {
+                    Headline = profile.Headline,
+                    Bio = profile.Bio,
+                    LocationCity = profile.LocationCity,
+                    LocationCountry = profile.LocationCountry,
+                    YearsOfExperience = profile.YearsOfExperience
+                };
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "Failed to load profile.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveProfile()
+    {
+        isSaving = true;
+        successMessage = string.Empty;
+
+        try
+        {
+            var success = await ProfileApiClient.UpdateJobSeekerProfileAsync(profileRequest);
+            if (success)
+            {
+                successMessage = "Profile updated successfully!";
+                await LoadProfile();
+            }
+            else
+            {
+                errorMessage = "Failed to update profile.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "An error occurred while updating your profile.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private IBrowserFile? selectedResumeFile;
+
+        private void OnResumeSelected(InputFileChangeEventArgs e)
+        {
+            selectedResumeFile = e.File;
+        }
+
+        private async Task UploadResume()
+        {
+            if (selectedResumeFile == null)
+                return;
+
+            isUploading = true;
+            try
+            {
+                using var content = new MultipartFormDataContent();
+                var stream = selectedResumeFile.OpenReadStream(5242880); // 5MB
+                var fileContent = new StreamContent(stream);
+                fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(selectedResumeFile.ContentType);
+                content.Add(fileContent, "file", selectedResumeFile.Name);
+
+                var result = await ProfileApiClient.UploadResumeAsync(content);
+                if (result != null)
+                {
+                    successMessage = "Resume uploaded successfully!";
+                    await LoadProfile();
+                    selectedResumeFile = null;
+                }
+                else
+                {
+                    errorMessage = "Failed to upload resume.";
+                }
+            }
+            catch (Exception)
+            {
+                errorMessage = "An error occurred while uploading your resume.";
+            }
+            finally
+            {
+                isUploading = false;
+            }
+        }
+
+    private async Task DeleteResume(Guid resumeId)
+    {
+        if (await ProfileApiClient.DeleteResumeAsync(resumeId))
+        {
+            successMessage = "Resume deleted successfully!";
+            await LoadProfile();
+        }
+    }
+}

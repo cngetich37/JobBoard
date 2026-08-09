@@ -1,0 +1,293 @@
+@layout MainLayout
+@page "/jobs/{JobId:guid}"
+@using JobBoard.Client.Services.Api
+@using JobBoard.Client.Services.Auth
+@using JobBoard.Client.Shared.Dtos.Jobs
+@using JobBoard.Client.Shared.Dtos.Applications
+@inject IJobApiClient JobApiClient
+@inject IProfileApiClient ProfileApiClient
+@inject IApplicationApiClient ApplicationApiClient
+@inject IAuthService AuthService
+@inject NavigationManager NavigationManager
+
+<div class="container mt-5">
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (job == null)
+    {
+        <div class="alert alert-danger">
+            Job not found or you don't have access to view it.
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <h1>@job.Title</h1>
+                        <h5 class="text-muted">@job.CompanyName</h5>
+
+                        @if (!string.IsNullOrEmpty(job.CompanyDescription))
+                        {
+                            <p class="mt-3">@job.CompanyDescription</p>
+                        }
+
+                        <div class="job-meta my-3">
+                            <span class="badge bg-light text-dark me-2">@job.Category</span>
+                            @if (!string.IsNullOrEmpty(job.LocationCity))
+                            {
+                                <span class="badge bg-light text-dark me-2">@job.LocationCity, @job.LocationCountry</span>
+                            }
+                            @if (job.IsRemote)
+                            {
+                                <span class="badge bg-light text-dark me-2">Remote</span>
+                            }
+                        </div>
+
+                        <hr />
+
+                        <h5>Description</h5>
+                        <p>@job.Description</p>
+
+                        @if (!string.IsNullOrEmpty(job.Responsibilities))
+                        {
+                            <h5>Responsibilities</h5>
+                            <p>@job.Responsibilities</p>
+                        }
+
+                        @if (!string.IsNullOrEmpty(job.Requirements))
+                        {
+                            <h5>Requirements</h5>
+                            <p>@job.Requirements</p>
+                        }
+
+                        @if (job.SalaryMin.HasValue || job.SalaryMax.HasValue)
+                        {
+                            <h5>Salary</h5>
+                            <p>
+                                @if (job.SalaryMin.HasValue && job.SalaryMax.HasValue)
+                                {
+                                    @($"{job.SalaryCurrency} {job.SalaryMin:N0} - {job.SalaryMax:N0} per year")
+                                }
+                                else if (job.SalaryMin.HasValue)
+                                {
+                                    @($"From {job.SalaryCurrency} {job.SalaryMin:N0} per year")
+                                }
+                                else
+                                {
+                                    @($"Up to {job.SalaryCurrency} {job.SalaryMax:N0} per year")
+                                }
+                            </p>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card sticky-top">
+                    <div class="card-body">
+                        <h5>Job Details</h5>
+                        <hr />
+
+                        <p>
+                            <strong>Position Type:</strong><br />
+                            <span class="badge bg-light text-dark">@job.EmploymentType</span>
+                        </p>
+
+                        @if (job.PostedAt.HasValue)
+                        {
+                            <p>
+                                <strong>Posted:</strong><br />
+                                @job.PostedAt.Value.ToString("MMMM dd, yyyy")
+                            </p>
+                        }
+
+                        @if (job.ExpiresAt.HasValue)
+                        {
+                            <p>
+                                <strong>Expires:</strong><br />
+                                @job.ExpiresAt.Value.ToString("MMMM dd, yyyy")
+                            </p>
+                        }
+
+                        <p>
+                            <strong>Applicants:</strong><br />
+                            @job.ApplicantCount
+                        </p>
+
+                        <hr />
+
+                        @if (string.IsNullOrEmpty(errorMessage))
+                        {
+                            @if (!isAuthenticated)
+                            {
+                                <button class="btn btn-primary w-100" @onclick="@(() => NavigationManager.NavigateTo("/auth/login"))">
+                                    Sign In to Apply
+                                </button>
+                            }
+                            else
+                            {
+                                @if (showApplyForm)
+                                {
+                                    <div class="mb-3">
+                                        <label class="form-label">Select Resume</label>
+                                        <select class="form-select" @bind="selectedResumeId">
+                                            <option value="">-- Select a resume --</option>
+                                            @if (jobSeekerProfile?.Resumes != null)
+                                            {
+                                                @foreach (var resume in jobSeekerProfile.Resumes)
+                                                {
+                                                    <option value="@resume.Id">@resume.FileName</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <label class="form-label">Cover Letter (Optional)</label>
+                                        <textarea class="form-control" @bind="coverLetter" rows="4" placeholder="Tell the employer why you're a great fit..."></textarea>
+                                    </div>
+
+                                    <button class="btn btn-primary w-100" @onclick="SubmitApplication" disabled="@(string.IsNullOrEmpty(selectedResumeId) || applausLoading)">
+                                        @if (applausLoading)
+                                        {
+                                            <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                            <span>Submitting...</span>
+                                        }
+                                        else
+                                        {
+                                            <span>Submit Application</span>
+                                        }
+                                    </button>
+                                    <button class="btn btn-secondary w-100 mt-2" @onclick="@(() => showApplyForm = false)">Cancel</button>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-primary w-100" @onclick="@(() => showApplyForm = true)">Apply Now</button>
+                                }
+                            }
+                        }
+                        else
+                        {
+                            <div class="alert alert-danger">
+                                @errorMessage
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrEmpty(successMessage))
+                        {
+                            <div class="alert alert-success">
+                                @successMessage
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid JobId { get; set; }
+
+    private JobPostDetailDto? job;
+    private JobBoard.Client.Shared.Dtos.Profiles.JobSeekerProfileDto? jobSeekerProfile;
+    private bool isLoading = true;
+    private bool isAuthenticated = false;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+    private bool showApplyForm = false;
+    private string selectedResumeId = string.Empty;
+    private string coverLetter = string.Empty;
+    private bool applausLoading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadJob();
+        isAuthenticated = await AuthService.IsAuthenticatedAsync();
+
+        if (isAuthenticated)
+        {
+            await LoadJobSeekerProfile();
+        }
+    }
+
+    private async Task LoadJob()
+    {
+        try
+        {
+            job = await JobApiClient.GetJobByIdAsync(JobId);
+            isLoading = false;
+        }
+        catch (Exception)
+        {
+            errorMessage = "Failed to load job details.";
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadJobSeekerProfile()
+    {
+        try
+        {
+            jobSeekerProfile = await ProfileApiClient.GetJobSeekerProfileAsync();
+        }
+        catch (Exception)
+        {
+            // Continue without profile
+        }
+    }
+
+    private async Task SubmitApplication()
+    {
+        if (string.IsNullOrEmpty(selectedResumeId))
+        {
+            errorMessage = "Please select a resume.";
+            return;
+        }
+
+        applausLoading = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var request = new ApplyToJobRequest
+            {
+                JobPostId = JobId,
+                ResumeId = Guid.Parse(selectedResumeId),
+                CoverLetter = coverLetter
+            };
+
+            var result = await ApplicationApiClient.ApplyToJobAsync(request);
+            if (result.HasValue)
+            {
+                successMessage = "Application submitted successfully!";
+                showApplyForm = false;
+                selectedResumeId = string.Empty;
+                coverLetter = string.Empty;
+                await Task.Delay(2000);
+                NavigationManager.NavigateTo("/applications");
+            }
+            else
+            {
+                errorMessage = "Failed to submit application. You may have already applied to this job.";
+            }
+        }
+        catch (Exception)
+        {
+            errorMessage = "An error occurred while submitting your application.";
+        }
+        finally
+        {
+            applausLoading = false;
+        }
+    }
+}
